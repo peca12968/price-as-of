@@ -12,7 +12,7 @@
   <main>
     <header>
       <h1>價格回溯查核</h1>
-      <p>比較不同截止日可見的價格修訂。可查核缺價與歧義區間，或者追查單一 SKU 的價格和來源變更。</p>
+      <p>比較不同截止日可見的價格修訂，查核缺價與歧義區間，或追查單筆訂單的價格變化。</p>
     </header>
     <div class="workspace">
       <form class="panel" aria-labelledby="input-title">
@@ -22,13 +22,23 @@
         <label for="csv">價格修訂 CSV</label>
         <textarea id="csv" rows="7" required spellcheck="false"></textarea>
         <div class="fields">
-          <div><label for="mode">查核模式</label><select id="mode"><option value="coverage">覆蓋查核</option><option value="schedule">價格比較</option></select></div>
+          <div><label for="mode">查核模式</label><select id="mode"><option value="coverage">覆蓋查核</option><option value="schedule">價格比較</option><option value="history">訂單追查時間軸</option></select></div>
           <div><label for="sku">SKU（每行一個）</label><textarea id="sku" rows="3" required spellcheck="false"></textarea></div>
           <div><label for="effective_from">生效起點</label><input id="effective_from" required spellcheck="false"></div>
           <div><label for="effective_until">生效終點（不含）</label><input id="effective_until" required spellcheck="false"></div>
           <div><label for="from_cutoff">原資料截止日</label><input id="from_cutoff" required spellcheck="false"></div>
           <div><label for="cutoff">新資料截止日</label><input id="cutoff" required spellcheck="false"></div>
         </div>
+        <fieldset id="history-fields" hidden>
+          <legend>訂單資料</legend>
+          <label for="order_id">訂單編號</label>
+          <input id="order_id" value="K16" required disabled spellcheck="false">
+          <label for="placed_at">下單時間</label>
+          <input id="placed_at" value="2026-04-16T00:00:00Z" required disabled spellcheck="false">
+          <label for="quantity">數量</label>
+          <input id="quantity" value="3" inputmode="numeric" required disabled>
+          <label class="check"><input id="include_all" type="checkbox" disabled>列出結果未變的登錄</label>
+        </fieldset>
         <p class="hint">時間格式如 2026-04-01T00:00:00Z，也可使用 +08:00 與最多六位小數。</p>
         <div class="actions">
           <button id="sample" type="button">載入範例</button>

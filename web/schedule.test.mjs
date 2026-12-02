@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildReport, readRevisions } from "./schedule.mjs";
+import { buildOrderHistory, buildReport, readRevisions } from "./schedule.mjs";
 
 const fixture = async name => readFile(new URL("../examples/" + name, import.meta.url), "utf8");
 const header = "change_id,revision,sku,action,effective_at,recorded_at,unit_cents";
@@ -64,4 +64,60 @@ test("invalid histories fail and large prices stay exact", () => {
   assert.throws(() => readRevisions(csv.replace(",1,BIG,", ",2,BIG,")), /第 1 版/);
   assert.throws(() => buildReport(csv, ["BIG"], { ...scope, cutoff: "2026-02-30T00:00:00Z" }), /無效日期/);
   assert.throws(() => buildReport(csv, ["BIG", "BIG"], scope), /只填一次/);
+});
+
+test("browser order history matches every published DuckDB order trace", async () => {
+  const csv = await fixture("revisions.csv");
+  for (const expected of JSON.parse(await fixture("history.json"))) {
+    assert.deepEqual(buildOrderHistory(csv, expected.sku, expected), expected);
+  }
+});
+
+test("order history matches DuckDB across atomic batches, ambiguity, reactivation and the exact cutoff", async t => {
+  const parent = tmpdir();
+  const directory = await mkdtemp(join(parent, "price-browser-"));
+  assert.match(relative(parent, directory), /^price-browser-[^/\\]+$/);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const csv = [
+    header,
+    "base,1,TRACE,set,2025-12-30T00:00:00Z,2025-12-30T00:00:00Z,900",
+    "promo,1,TRACE,set,2025-12-31T00:00:00Z,2025-12-31T00:00:00Z,850",
+    "replacement,1,TRACE,set,2025-12-31T00:00:00Z,2026-01-01T08:00:00.000002+08:00,880",
+    "promo,2,TRACE,set,2026-01-02T00:00:00Z,2026-01-01T00:00:00.000002Z,850",
+    "extra,1,TRACE,set,2025-12-31T00:00:00Z,2026-01-01T00:00:00.000003Z,880",
+    "extra,2,TRACE,withdraw,,2026-01-01T00:00:00.000004Z,",
+    "future,1,TRACE,set,2026-01-03T00:00:00Z,2026-01-01T00:00:00.000005Z,1000",
+    "replacement,2,TRACE,withdraw,,2026-01-01T00:00:00.000006Z,",
+    "promo,3,TRACE,set,2025-12-31T00:00:00Z,2026-01-01T00:00:00.000007Z,850",
+  ].join("\n");
+  const input = { order_id:"T1", placed_at:"2026-01-01T00:00:00.000001Z", quantity:"3",
+    cutoff:"2026-01-01T08:00:00.000006+08:00" };
+  const revisions = join(directory, "revisions.csv"), orders = join(directory,"orders.csv");
+  await writeFile(revisions, csv);
+  await writeFile(orders, "order_id,sku,placed_at,quantity\nT1,TRACE," + input.placed_at + ",3\n");
+  const tool = fileURLToPath(new URL("../audit.py",import.meta.url));
+  for (const include of [false,true]) {
+    const child = spawnSync("python", ["-B",tool,revisions,orders,"--as-of",input.cutoff,"--history","T1",
+      ...(include ? ["--include-unchanged-revisions"] : [])], { encoding:"utf8", timeout:20000 });
+    assert.equal(child.status,0,child.error??child.stderr);
+    const actual = buildOrderHistory(csv,"TRACE",{ ...input, include_unchanged_revisions:include });
+    assert.deepEqual(actual,JSON.parse(child.stdout));
+    assert.equal(actual.history[1].recorded_revisions.length,2);
+    assert.equal(actual.history[1].status,"priced");
+    assert.equal(actual.history[2].status,"ambiguous");
+    assert.equal(actual.history.at(-1).unit_cents,900);
+    assert.equal(actual.history.some(row => row.change === "unchanged"),include);
+  }
+});
+
+test("timeline keeps unsafe integer values exact and respects missing or invalid baselines", () => {
+  const input = { order_id:"EMPTY", placed_at:"2026-01-01T00:00:00Z", cutoff:"2026-01-01T00:00:00Z", quantity:"9007199254740993" };
+  const row = "huge,1,HUGE,set,2026-01-01T00:00:00Z,2026-01-01T00:00:00Z,9007199254740997";
+  const csv = [header,row].join("\n");
+  assert.equal(buildOrderHistory(csv,"HUGE",input).history[0].unit_cents,"9007199254740997");
+  const missing = buildOrderHistory(csv,"UNKNOWN",input);
+  assert.equal(missing.quantity,input.quantity);
+  assert.equal(missing.history[0].status,"missing");
+  assert.throws(() => buildOrderHistory(csv,"HUGE",{ ...input, quantity:"0" }),/範圍/);
+  assert.throws(() => buildOrderHistory(csv,"HUGE",{ ...input, cutoff:"2025-12-31T00:00:00Z" }),/早於/);
 });

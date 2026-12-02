@@ -139,15 +139,18 @@ function effectiveEvents(history, cutoff) {
     if (!events.has(visible.effective)) events.set(visible.effective, []);
     events.get(visible.effective).push(visible);
   }
-  return [...events].sort(([a], [b]) => compare(a, b)).map(([start, changes]) => {
-    const sources = changes.sort((a, b) => compareText(a.change, b.change)).map(row => ({
-      change_id: row.change, revision: exactNumber(row.rev), unit_cents: exactNumber(row.cents),
-      effective_at: utc(row.effective), recorded_at: utc(row.when),
-    }));
-    const unique = sources.length === 1;
-    return [start, { status: unique ? "priced" : "ambiguous", unit_cents: unique ? sources[0].unit_cents : null, sources }];
-  });
+  return [...events].sort(([a], [b]) => compare(a, b)).map(([start, changes]) => [start, priceState(changes)]);
 }
+
+function priceState(changes) {
+  const sources = changes.sort((a, b) => compareText(a.change, b.change)).map(row => ({
+    change_id: row.change, revision: exactNumber(row.rev), unit_cents: exactNumber(row.cents),
+    effective_at: utc(row.effective), recorded_at: utc(row.when),
+  }));
+  const unique = sources.length === 1;
+  return { status: unique ? "priced" : "ambiguous", unit_cents: unique ? sources[0].unit_cents : null, sources };
+}
+
 
 function segments(history, { starts, stops, earlier, later }) {
   const paths = [effectiveEvents(history, earlier), effectiveEvents(history, later)];
@@ -213,4 +216,93 @@ export function buildReport(csv, skus, input, mode = "coverage") {
       ? exactNumber(BigInt(after.unit_cents) - BigInt(before.unit_cents)) : null,
     before, after,
   })) };
+}
+
+function pushTime(heap, value) {
+  let index = heap.length;
+  heap.push(value);
+  while (index > 0) {
+    const parent = (index - 1) >> 1;
+    if (heap[parent] >= value) break;
+    heap[index] = heap[parent];
+    index = parent;
+  }
+  heap[index] = value;
+}
+
+function dropLatest(heap) {
+  const last = heap.pop();
+  if (!heap.length) return;
+  let index = 0;
+  while (index * 2 + 1 < heap.length) {
+    let child = index * 2 + 1;
+    if (child + 1 < heap.length && heap[child + 1] > heap[child]) child++;
+    if (heap[child] <= last) break;
+    heap[index] = heap[child];
+    index = child;
+  }
+  heap[index] = last;
+}
+
+export function buildOrderHistory(csv, sku, input) {
+  const order_id = identifier(input.order_id);
+  identifier(sku);
+  const quantity = exactNumber(integer(input.quantity, 1n));
+  const placed = timestamp(input.placed_at);
+  const cutoff = timestamp(input.cutoff);
+  if (cutoff < placed) throw new Error("查核截止時間不得早於下單時間。");
+  const includeAll = input.include_unchanged_revisions === true;
+  const revisions = (readRevisions(csv).get(sku) ?? []).flat()
+    .filter(row => row.when <= cutoff)
+    .sort((a, b) => compare(a.when, b.when) || compareText(a.change, b.change));
+  const visible = new Map();
+  const buckets = new Map();
+  const times = [];
+  const history = [];
+  let previous, index = 0;
+
+  function apply(row) {
+    const old = visible.get(row.change);
+    if (old) {
+      const bucket = buckets.get(old.effective);
+      bucket.rows.delete(row.change);
+      bucket.state = null;
+      if (!bucket.rows.size) buckets.delete(old.effective);
+      visible.delete(row.change);
+    }
+    if (row.action !== "set" || row.effective > placed) return;
+    if (!buckets.has(row.effective)) {
+      buckets.set(row.effective, { rows: new Map(), state: null });
+      pushTime(times, row.effective);
+    }
+    const bucket = buckets.get(row.effective);
+    bucket.rows.set(row.change, row);
+    bucket.state = null;
+    visible.set(row.change, row);
+  }
+
+  function capture(when, batch) {
+    while (times.length && !buckets.has(times[0])) dropLatest(times);
+    const bucket = buckets.get(times[0]);
+    const state = bucket ? bucket.state ??= priceState([...bucket.rows.values()]) : missing;
+    const change = previous ? (previous === state ? "unchanged" : kind(previous, state)) : "initial";
+    if (change !== "unchanged" || includeAll) {
+      history.push({ known_at: utc(when), recorded_revisions: batch, ...state, ...(includeAll ? { change } : {}) });
+    }
+    previous = state;
+  }
+
+  while (index < revisions.length && revisions[index].when <= placed) apply(revisions[index++]);
+  capture(placed, []);
+  while (index < revisions.length) {
+    const when = revisions[index].when;
+    const batch = [];
+    while (index < revisions.length && revisions[index].when === when) {
+      const row = revisions[index++];
+      apply(row);
+      batch.push({ change_id: row.change, revision: exactNumber(row.rev), action: row.action });
+    }
+    capture(when, batch);
+  }
+  return { order_id, sku, placed_at: utc(placed), quantity, cutoff: utc(cutoff), history };
 }
