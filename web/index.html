@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>價格回溯查核｜Price As Of</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./workbench.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>價格回溯查核</h1>
+      <p>比較不同截止日可見的價格修訂。可查核缺價與歧義區間，或者追查單一 SKU 的價格和來源變更。</p>
+    </header>
+    <div class="workspace">
+      <form class="panel" aria-labelledby="input-title">
+        <h2 id="input-title">查核輸入</h2>
+        <label for="csv-file">載入價格修訂 CSV</label>
+        <input id="csv-file" type="file" accept=".csv,text/csv">
+        <label for="csv">價格修訂 CSV</label>
+        <textarea id="csv" rows="7" required spellcheck="false"></textarea>
+        <div class="fields">
+          <div><label for="mode">查核模式</label><select id="mode"><option value="coverage">覆蓋查核</option><option value="schedule">價格比較</option></select></div>
+          <div><label for="sku">SKU（每行一個）</label><textarea id="sku" rows="3" required spellcheck="false"></textarea></div>
+          <div><label for="effective_from">生效起點</label><input id="effective_from" required spellcheck="false"></div>
+          <div><label for="effective_until">生效終點（不含）</label><input id="effective_until" required spellcheck="false"></div>
+          <div><label for="from_cutoff">原資料截止日</label><input id="from_cutoff" required spellcheck="false"></div>
+          <div><label for="cutoff">新資料截止日</label><input id="cutoff" required spellcheck="false"></div>
+        </div>
+        <p class="hint">時間格式如 2026-04-01T00:00:00Z，也可使用 +08:00 與最多六位小數。</p>
+        <div class="actions">
+          <button id="sample" type="button">載入範例</button>
+          <button class="primary" type="submit">計算查核結果</button>
+        </div>
+      </form>
+      <section class="panel" aria-labelledby="result-title">
+        <h2 id="result-title">查核結果</h2>
+        <p id="status" role="status">等待輸入</p>
+        <p id="error" role="alert" hidden></p>
+        <div id="result" hidden>
+          <div id="groups"></div>
+          <button id="download" type="button">下載報表 JSON</button>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

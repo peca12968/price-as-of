@@ -1,0 +1,38 @@
+:root {
+  color-scheme: light;
+  font: 1rem/1.55 "Microsoft JhengHei", "Segoe UI", sans-serif;
+  background: #f3f0ea;
+  color: #2e3734;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 76rem; margin: auto; padding: 2rem clamp(1rem, 4vw, 3.3rem); }
+header { margin-bottom: 1.3rem; padding-bottom: 1rem; border-bottom: 1px solid #b5b8a7; }
+h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.1rem); }
+header p { color: #4d5b50; margin: .3rem 0; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); gap: 1rem; align-items: start; }
+.panel { min-width: 0; padding: clamp(1rem, 3vw, 1.4rem); border-radius: .62rem; border: 1px solid #c6cbbc; background: #fffdf8; }
+h2 { font-size: 1.33rem; margin: 0 0 .7rem; }
+h3 { margin: .75rem 0 .4rem; font-size: 1.12rem; overflow-wrap: anywhere; }
+input, textarea, select, button { font: inherit; color: inherit; max-width: 100%; }
+input:not([type=file]), textarea, select { background: #f8faf4; border: 1px solid #899a8d; border-radius: .32rem; padding: .42rem; width: 100%; }
+textarea { resize: vertical; font-family: Consolas, monospace; }
+label { display: block; font-weight: 650; margin: .6rem 0 .25rem; }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: .6rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .45rem; }
+.hint, #status { color: #4d5c51; }
+button { background: #e8efe5; border: 1px solid #7b9380; border-radius: .4rem; padding: .46rem .7rem; cursor: pointer; }
+.primary { color: white; background: #235a44; font-weight: 650; }
+:focus-visible { outline: 3px solid #416e3e; outline-offset: 2px; }
+#error { color: #8b3024; overflow-wrap: anywhere; }
+.report-group { padding: .55rem 0 1rem; border-bottom: 1px solid #d2dacc; overflow-wrap: anywhere; }
+.totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.totals div { padding: .4rem; background: #eaf1e8; border-radius: .35rem; }
+.totals p { margin: .25rem 0 0; font-size: .9rem; }
+.range { border: 1px solid #d5ded2; border-radius: .35rem; padding: .48rem; margin: .55rem 0; }
+.range summary { cursor: pointer; }
+.range p { margin: .32rem 0; }
+.range ul { margin: .3rem 0; padding-left: 1.25rem; }
+#download { margin-top: .9rem; }
+@media (max-width: 51rem) { .workspace { grid-template-columns: 1fr; } }
+@media (max-width: 28rem) { .fields, .totals { grid-template-columns: 1fr; } }
