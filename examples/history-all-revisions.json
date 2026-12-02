@@ -1,0 +1,69 @@
+{
+  "order_id": "K16",
+  "sku": "KIT",
+  "placed_at": "2026-04-16T00:00:00Z",
+  "quantity": 3,
+  "cutoff": "2026-04-23T00:00:00Z",
+  "history": [
+    {
+      "known_at": "2026-04-16T00:00:00Z",
+      "recorded_revisions": [],
+      "status": "priced",
+      "unit_cents": 750,
+      "sources": [
+        {
+          "change_id": "flash",
+          "revision": 1,
+          "unit_cents": 750,
+          "effective_at": "2026-04-15T00:00:00Z",
+          "recorded_at": "2026-04-16T00:00:00Z"
+        }
+      ],
+      "change": "initial"
+    },
+    {
+      "known_at": "2026-04-20T00:00:00Z",
+      "recorded_revisions": [
+        {
+          "change_id": "spring",
+          "revision": 2,
+          "action": "set"
+        }
+      ],
+      "status": "priced",
+      "unit_cents": 750,
+      "sources": [
+        {
+          "change_id": "flash",
+          "revision": 1,
+          "unit_cents": 750,
+          "effective_at": "2026-04-15T00:00:00Z",
+          "recorded_at": "2026-04-16T00:00:00Z"
+        }
+      ],
+      "change": "unchanged"
+    },
+    {
+      "known_at": "2026-04-22T00:00:00Z",
+      "recorded_revisions": [
+        {
+          "change_id": "flash",
+          "revision": 2,
+          "action": "withdraw"
+        }
+      ],
+      "status": "priced",
+      "unit_cents": 800,
+      "sources": [
+        {
+          "change_id": "spring",
+          "revision": 2,
+          "unit_cents": 800,
+          "effective_at": "2026-04-14T00:00:00Z",
+          "recorded_at": "2026-04-20T00:00:00Z"
+        }
+      ],
+      "change": "unit_price_changed"
+    }
+  ]
+}

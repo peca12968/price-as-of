@@ -107,6 +107,29 @@ class PriceTests(unittest.TestCase):
         self.assertEqual(steps[2]["recorded_revisions"], [
             {"change_id": key, "revision": 2, "action": "withdraw"} for key in ("a", "b")
         ])
+        complete = audit.audit(revisions[::-1], orders, refreshed, history_order="past",
+                               include_unchanged_revisions=True)["history"]
+        self.assertEqual([row["known_at"] for row in complete],
+                         [time.isoformat() + "Z" for time in [placed, conflict, skipped, restored, refreshed]])
+        self.assertEqual([row["change"] for row in complete],
+                         ["initial", "status_changed", "unchanged", "status_changed", "source_changed"])
+        self.assertEqual(complete[2]["recorded_revisions"], [{"change_id": "future", "revision": 1, "action": "set"}])
+        self.assertEqual(complete[2]["sources"], complete[1]["sources"])
+
+    def test_full_history_example_keeps_the_subsequently_selected_revision(self):
+        sample = json.loads((ROOT / "examples/history-all-revisions.json").read_text(encoding="utf-8"))
+        result = cli(flags=("--history", "K16", "--include-unchanged-revisions"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), sample)
+        initial, correction, withdrawal = sample["history"]
+        self.assertEqual([row["change"] for row in sample["history"]], ["initial", "unchanged", "unit_price_changed"])
+        self.assertEqual([row["unit_cents"] for row in sample["history"]], [750, 750, 800])
+        registered, = correction["recorded_revisions"]
+        self.assertEqual((registered["change_id"], registered["revision"]), ("spring", 2))
+        self.assertEqual(withdrawal["sources"][0]["change_id"], registered["change_id"])
+        bad_use = cli(flags=("--include-unchanged-revisions",))
+        self.assertEqual(bad_use.returncode, 2)
+        self.assertIn("requires --history", bad_use.stderr)
 
     def test_history_demo_matches_cli(self):
         data = json.loads((ROOT / "examples/history.json").read_text(encoding="utf-8"))

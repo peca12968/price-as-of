@@ -160,7 +160,7 @@ def price_state(status, unit, sources):
     return {"status": status, "unit_cents": unit, "sources": sources or []}
 
 
-def price_history(rows, revisions, selected, cutoff):
+def price_history(rows, revisions, selected, cutoff, *, include_unchanged_revisions=False):
     key, sku, placed, quantity = selected
     recorded = {}
     for change, version, product, action, _, when, _ in sorted(revisions):
@@ -170,9 +170,11 @@ def price_history(rows, revisions, selected, cutoff):
     previous = None
     for _, _, _, _, _, status, unit, sources, when in rows:
         state = price_state(status, unit, sources)
-        if state != previous:
-            steps.append({"known_at": when.isoformat() + "Z", "recorded_revisions": recorded.get(when, []), **state})
-            previous = state
+        change = "initial" if previous is None else price_change(previous, state)
+        if change != "unchanged" or include_unchanged_revisions:
+            steps.append({"known_at": when.isoformat() + "Z", "recorded_revisions": recorded.get(when, []), **state,
+                          **({"change": change} if include_unchanged_revisions else {})})
+        previous = state
     return {"order_id": key, "sku": sku, "placed_at": placed.isoformat() + "Z", "quantity": quantity,
             "cutoff": cutoff.isoformat() + "Z", "history": steps}
 
@@ -211,11 +213,14 @@ def compare_prices(items, from_cutoff, cutoff, orders_after_from_cutoff):
             "changes": [item for item in items if item["change"] != "unchanged"]}
 
 
-def audit(revisions, orders, cutoff, parquet=None, *, history_order=None, from_cutoff=None):
+def audit(revisions, orders, cutoff, parquet=None, *, history_order=None, from_cutoff=None,
+          include_unchanged_revisions=False):
     if len({row[0] for row in orders}) != len(orders):
         raise ValueError("duplicate order_id")
     if from_cutoff is not None and history_order is not None:
         raise ValueError("cutoff comparison and history are mutually exclusive")
+    if include_unchanged_revisions and history_order is None:
+        raise ValueError("--include-unchanged-revisions requires --history")
     if history_order is not None:
         if parquet is not None:
             raise ValueError("history and Parquet export are mutually exclusive")
@@ -255,7 +260,8 @@ def audit(revisions, orders, cutoff, parquet=None, *, history_order=None, from_c
             return {"cutoff": cutoff.isoformat() + "Z", "orders_written": len(orders), "parquet": str(parquet)}
         rows = db.execute(query).fetchall()
     if history_order is not None:
-        return price_history(rows, revisions, orders[0], cutoff)
+        return price_history(rows, revisions, orders[0], cutoff,
+                             include_unchanged_revisions=include_unchanged_revisions)
     by_order = {}
     for key, sku, placed, qty, perspective, status, unit, sources, _ in rows:
         item = by_order.setdefault(key, {"order_id": key, "sku": sku, "placed_at": placed.isoformat() + "Z",
@@ -284,11 +290,14 @@ def main():
     parser.add_argument("--parquet", type=Path, help="write one row per scoped order to a new Parquet file")
     mode.add_argument("--history", metavar="ORDER_ID", help="explain changes after a specific order was placed")
     mode.add_argument("--from-as-of", metavar="TIMESTAMP", help="compare two cutoffs over orders placed by this instant")
+    parser.add_argument("--include-unchanged-revisions", action="store_true",
+                        help="include every registration batch in an order history")
     args = parser.parse_args()
     try:
         result = audit(load_history(args.revisions), list(read_rows(args.orders, ORDER_FIELDS, order)),
                        timestamp(args.as_of), args.parquet, history_order=args.history,
-                       from_cutoff=timestamp(args.from_as_of) if args.from_as_of is not None else None)
+                       from_cutoff=timestamp(args.from_as_of) if args.from_as_of is not None else None,
+                       include_unchanged_revisions=args.include_unchanged_revisions)
     except (ValueError, OverflowError, OSError, csv.Error, duckdb.Error) as exc:
         parser.exit(2, f"audit failed: {exc}\n")
     print(json.dumps(result, ensure_ascii=True, indent=2))

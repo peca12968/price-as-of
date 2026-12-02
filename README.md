@@ -41,6 +41,12 @@ python audit.py examples/revisions.csv examples/orders.csv --as-of 2026-04-23T00
 
 時間軸從下單時刻開始，逐一列出截至查核時間的價格、狀態或來源版本變化。同一登錄時刻的修訂會一併套用，該時刻登錄的同商品修訂列在 `recorded_revisions`，該步實際採用的候選價格則列在 `sources`。這讓查核者看到即使最後回到原價，中途是否曾有歧義或短暫調價。此模式適用於單筆訂單追查，查詢點數量依該商品的歷史修訂增加。[四筆可重現的範例](examples/history.json)
 
+需要稽核未影響結果的登錄時，可在單筆查詢加上 `--include-unchanged-revisions`。例如，K16 在 4 月 20 日仍使用 750 美分的快閃價，當日更正的春季價會列在 `recorded_revisions`，變動分類為 `unchanged`。等到 4 月 22 日撤回快閃價，春季價才成為候選。完整時間軸也會標示初始狀態及單價、來源與狀態異動。[完整登錄樣本](examples/history-all-revisions.json)
+
+```sh
+python audit.py examples/revisions.csv examples/orders.csv --as-of 2026-04-23T00:00:00Z --history K16 --include-unchanged-revisions
+```
+
 ## 比較兩次查核的舊單差異
 
 ```sh
