@@ -1,0 +1,334 @@
+[
+  {
+    "effective_from": "2026-04-02T00:00:00Z",
+    "effective_until": "2026-04-12T00:00:00Z",
+    "from_cutoff": "2026-04-05T00:00:00Z",
+    "cutoff": "2026-04-06T00:00:00Z",
+    "sku_reports": [
+      {
+        "sku": "BOOK",
+        "before_us": {
+          "priced": 0,
+          "missing": 864000000000,
+          "ambiguous": 0
+        },
+        "after_us": {
+          "priced": 0,
+          "missing": 864000000000,
+          "ambiguous": 0
+        },
+        "issues": [
+          {
+            "effective_from": "2026-04-02T00:00:00Z",
+            "effective_until": "2026-04-12T00:00:00Z",
+            "duration_us": 864000000000,
+            "change": "persisted",
+            "before": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            },
+            "after": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            }
+          }
+        ]
+      },
+      {
+        "sku": "GIFT",
+        "before_us": {
+          "priced": 604800000000,
+          "missing": 259200000000,
+          "ambiguous": 0
+        },
+        "after_us": {
+          "priced": 0,
+          "missing": 259200000000,
+          "ambiguous": 604800000000
+        },
+        "issues": [
+          {
+            "effective_from": "2026-04-02T00:00:00Z",
+            "effective_until": "2026-04-05T00:00:00Z",
+            "duration_us": 259200000000,
+            "change": "persisted",
+            "before": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            },
+            "after": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            }
+          },
+          {
+            "effective_from": "2026-04-05T00:00:00Z",
+            "effective_until": "2026-04-12T00:00:00Z",
+            "duration_us": 604800000000,
+            "change": "opened",
+            "before": {
+              "status": "priced",
+              "unit_cents": 400,
+              "sources": [
+                {
+                  "change_id": "gift-a",
+                  "revision": 1,
+                  "unit_cents": 400,
+                  "effective_at": "2026-04-05T00:00:00Z",
+                  "recorded_at": "2026-04-05T00:00:00Z"
+                }
+              ]
+            },
+            "after": {
+              "status": "ambiguous",
+              "unit_cents": null,
+              "sources": [
+                {
+                  "change_id": "gift-a",
+                  "revision": 1,
+                  "unit_cents": 400,
+                  "effective_at": "2026-04-05T00:00:00Z",
+                  "recorded_at": "2026-04-05T00:00:00Z"
+                },
+                {
+                  "change_id": "gift-b",
+                  "revision": 1,
+                  "unit_cents": 450,
+                  "effective_at": "2026-04-05T00:00:00Z",
+                  "recorded_at": "2026-04-06T00:00:00Z"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "sku": "KIT",
+        "before_us": {
+          "priced": 864000000000,
+          "missing": 0,
+          "ambiguous": 0
+        },
+        "after_us": {
+          "priced": 864000000000,
+          "missing": 0,
+          "ambiguous": 0
+        },
+        "issues": []
+      },
+      {
+        "sku": "UNKNOWN",
+        "before_us": {
+          "priced": 0,
+          "missing": 864000000000,
+          "ambiguous": 0
+        },
+        "after_us": {
+          "priced": 0,
+          "missing": 864000000000,
+          "ambiguous": 0
+        },
+        "issues": [
+          {
+            "effective_from": "2026-04-02T00:00:00Z",
+            "effective_until": "2026-04-12T00:00:00Z",
+            "duration_us": 864000000000,
+            "change": "persisted",
+            "before": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            },
+            "after": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "effective_from": "2026-04-02T00:00:00Z",
+    "effective_until": "2026-04-12T00:00:00Z",
+    "from_cutoff": "2026-04-16T00:00:00Z",
+    "cutoff": "2026-04-23T00:00:00Z",
+    "sku_reports": [
+      {
+        "sku": "BOOK",
+        "before_us": {
+          "priced": 0,
+          "missing": 864000000000,
+          "ambiguous": 0
+        },
+        "after_us": {
+          "priced": 777600000000,
+          "missing": 86400000000,
+          "ambiguous": 0
+        },
+        "issues": [
+          {
+            "effective_from": "2026-04-02T00:00:00Z",
+            "effective_until": "2026-04-03T00:00:00Z",
+            "duration_us": 86400000000,
+            "change": "persisted",
+            "before": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            },
+            "after": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            }
+          },
+          {
+            "effective_from": "2026-04-03T00:00:00Z",
+            "effective_until": "2026-04-12T00:00:00Z",
+            "duration_us": 777600000000,
+            "change": "resolved",
+            "before": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            },
+            "after": {
+              "status": "priced",
+              "unit_cents": 500,
+              "sources": [
+                {
+                  "change_id": "book",
+                  "revision": 1,
+                  "unit_cents": 500,
+                  "effective_at": "2026-04-03T00:00:00Z",
+                  "recorded_at": "2026-04-17T00:00:00Z"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "sku": "GIFT",
+        "before_us": {
+          "priced": 0,
+          "missing": 259200000000,
+          "ambiguous": 604800000000
+        },
+        "after_us": {
+          "priced": 604800000000,
+          "missing": 259200000000,
+          "ambiguous": 0
+        },
+        "issues": [
+          {
+            "effective_from": "2026-04-02T00:00:00Z",
+            "effective_until": "2026-04-05T00:00:00Z",
+            "duration_us": 259200000000,
+            "change": "persisted",
+            "before": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            },
+            "after": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            }
+          },
+          {
+            "effective_from": "2026-04-05T00:00:00Z",
+            "effective_until": "2026-04-12T00:00:00Z",
+            "duration_us": 604800000000,
+            "change": "resolved",
+            "before": {
+              "status": "ambiguous",
+              "unit_cents": null,
+              "sources": [
+                {
+                  "change_id": "gift-a",
+                  "revision": 1,
+                  "unit_cents": 400,
+                  "effective_at": "2026-04-05T00:00:00Z",
+                  "recorded_at": "2026-04-05T00:00:00Z"
+                },
+                {
+                  "change_id": "gift-b",
+                  "revision": 1,
+                  "unit_cents": 450,
+                  "effective_at": "2026-04-05T00:00:00Z",
+                  "recorded_at": "2026-04-06T00:00:00Z"
+                }
+              ]
+            },
+            "after": {
+              "status": "priced",
+              "unit_cents": 400,
+              "sources": [
+                {
+                  "change_id": "gift-a",
+                  "revision": 1,
+                  "unit_cents": 400,
+                  "effective_at": "2026-04-05T00:00:00Z",
+                  "recorded_at": "2026-04-05T00:00:00Z"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "sku": "KIT",
+        "before_us": {
+          "priced": 864000000000,
+          "missing": 0,
+          "ambiguous": 0
+        },
+        "after_us": {
+          "priced": 864000000000,
+          "missing": 0,
+          "ambiguous": 0
+        },
+        "issues": []
+      },
+      {
+        "sku": "UNKNOWN",
+        "before_us": {
+          "priced": 0,
+          "missing": 864000000000,
+          "ambiguous": 0
+        },
+        "after_us": {
+          "priced": 0,
+          "missing": 864000000000,
+          "ambiguous": 0
+        },
+        "issues": [
+          {
+            "effective_from": "2026-04-02T00:00:00Z",
+            "effective_until": "2026-04-12T00:00:00Z",
+            "duration_us": 864000000000,
+            "change": "persisted",
+            "before": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            },
+            "after": {
+              "status": "missing",
+              "unit_cents": null,
+              "sources": []
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -6,7 +6,7 @@ import sys
 import unittest
 
 from audit import timestamp
-from price_schedule import compare_schedule
+from price_schedule import audit_coverage, compare_schedule
 from test_audit import HISTORY, ROOT, replay
 
 
@@ -18,6 +18,68 @@ def cli(sku, start, stop, before, after):
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_published_coverage_report_is_exact_command_output(self):
+        examples = json.loads((ROOT / "examples/price-coverage.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(examples), 2)
+        for example in examples:
+            args = [sys.executable, ROOT / "price_schedule.py", HISTORY, "--coverage"]
+            for row in reversed(example["sku_reports"]):
+                args.extend(["--sku", row["sku"]])
+            for flag, key in (("--effective-from", "effective_from"), ("--effective-until", "effective_until"),
+                              ("--from-as-of", "from_cutoff"), ("--as-of", "cutoff")):
+                args.extend([flag, example[key]])
+            result = subprocess.run(args, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), example)
+            duplicate = subprocess.run([*args, "--sku", example["sku_reports"][0]["sku"]],
+                                       capture_output=True, text=True, timeout=20)
+            self.assertEqual(duplicate.returncode, 2)
+            self.assertEqual(duplicate.stdout, "")
+        opened, resolved = [next(row for row in example["sku_reports"] if row["sku"] == "GIFT") for example in examples]
+        self.assertEqual(opened["issues"][-1]["change"], "opened")
+        self.assertEqual(resolved["issues"][-1]["change"], "resolved")
+
+    def test_coverage_matches_independent_replay_across_colliding_boundaries(self):
+        base = datetime(2026, 1, 1)
+
+        def at(step):
+            return base + timedelta(microseconds=step)
+
+        revisions = [
+            ("a", 1, "X", "set", at(0), at(-2), 10),
+            ("b", 1, "X", "set", at(0), at(0), 10),
+            ("c", 1, "Y", "set", at(0), at(-2), 0),
+            ("d", 1, "Y", "set", at(2), at(-2), 20),
+            ("d", 2, "Y", "withdraw", None, at(0), None),
+            ("c", 2, "Y", "set", at(4), at(0), 0),
+            ("a", 2, "X", "withdraw", None, at(1), None),
+        ]
+        result = audit_coverage(revisions, ["Y", "X", "UNKNOWN"], at(0), at(7), at(-1), at(0))
+        for row in result["sku_reports"]:
+            pairs = [
+                tuple(replay(revisions, row["sku"], at(step), at(cutoff)) for cutoff in (-1, 0))
+                for step in range(7)
+            ]
+            for index, field in enumerate(("before_us", "after_us")):
+                expected = {status: sum(pair[index]["status"] == status for pair in pairs)
+                            for status in ("priced", "missing", "ambiguous")}
+                self.assertEqual(row[field], expected)
+            actual = {}
+            for issue in row["issues"]:
+                start = (timestamp(issue["effective_from"]) - base).microseconds
+                stop = (timestamp(issue["effective_until"]) - base).microseconds
+                self.assertEqual(issue["duration_us"], stop - start)
+                for step in range(start, stop):
+                    self.assertNotIn(step, actual)
+                    actual[step] = (issue["before"], issue["after"])
+            expected = {step: pair for step, pair in enumerate(pairs)
+                        if any(state["status"] != "priced" for state in pair)}
+            self.assertEqual(actual, expected)
+        by_sku = {row["sku"]: row for row in result["sku_reports"]}
+        self.assertEqual(by_sku["X"]["after_us"]["ambiguous"], 7)
+        self.assertEqual(by_sku["Y"]["after_us"]["missing"], 4)
+        self.assertEqual(by_sku["UNKNOWN"]["after_us"]["missing"], 7)
+
     def test_published_sample_is_exact_cli_output(self):
         examples = json.loads((ROOT / "examples/effective-schedule.json").read_text(encoding="utf-8"))
         self.assertEqual([row["sku"] for row in examples], ["KIT", "GIFT", "KIT"])

@@ -14,7 +14,7 @@ WITH history AS (
         AND h.action = 'set'
         AND h.effective_at <= q.placed_at
     QUALIFY dense_rank() OVER (
-        PARTITION BY q.order_id, q.perspective, q.known_at
+        PARTITION BY q.sku, q.order_id, q.perspective, q.known_at
         ORDER BY h.effective_at DESC NULLS LAST
     ) = 1
 )

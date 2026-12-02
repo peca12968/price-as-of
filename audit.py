@@ -118,7 +118,11 @@ def write_parquet(db, destination, query, parameters=()):
         stage = Path(directory) / "export.parquet"
         db.execute(f"COPY ({query}) TO ? (FORMAT PARQUET, ROW_GROUP_SIZE 2048, COMPRESSION ZSTD)",
                    [*parameters, str(stage)])
-        os.link(stage, destination)
+        if os.name == "nt":
+            # A same-volume Windows rename refuses an existing destination and also works on exFAT.
+            os.rename(stage, destination)
+        else:
+            os.link(stage, destination)
 
 
 def export_parquet(db, destination, cutoff):
