@@ -1,4 +1,4 @@
-import { buildOrderHistory, buildReport } from "./schedule.mjs";
+import { buildOrderHistory, buildReport, explainPricePoint } from "./schedule.mjs";
 
 const $ = id => document.getElementById(id);
 const dateIds = ["effective_from", "effective_until", "from_cutoff", "cutoff"];
@@ -46,16 +46,68 @@ function describe(state, label) {
   return region;
 }
 
-function showRange(item) {
+
+function saveJson(data, name) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" }));
+  const link = element("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+function describeDecisions({ decisions }, heading) {
+  const block = element("section", undefined, "source-decisions");
+  block.append(element("h4", heading));
+  if (!decisions.length) {
+    block.append(element("p", "截至新截止日，此 SKU 無修訂登錄。"));
+    return block;
+  }
+  const labels = { candidate: "適用候選", withdrawn: "已撤回", future_effective: "尚未生效",
+    earlier_effective: "有較晚生效的候選", not_recorded: "尚未登錄" };
+  const list = element("ul");
+  for (const row of decisions) {
+    const detail = row.revision === null ? "" : " · 第 " + row.revision + " 版 · 登錄 " + row.recorded_at;
+    const price = row.unit_cents === null || row.unit_cents === undefined ? "" :
+      " · " + print.format(BigInt(row.unit_cents)) + " 分 · 生效 " + row.effective_at;
+    list.append(element("li", row.change_id + " · " + labels[row.decision] + detail + price));
+  }
+  block.append(list);
+  return block;
+}
+
+function sourceTrace(point, sku, report, csv) {
+  const panel = element("details", undefined, "source-trace");
+  panel.append(element("summary", "查看兩個截止日的來源判定"));
+  panel.addEventListener("toggle", () => {
+    if (!panel.open || panel.childElementCount > 1) return;
+    try {
+      const trace = explainPricePoint(csv, sku, { effective_at: point, from_cutoff: report.from_cutoff, cutoff: report.cutoff });
+      panel.append(element("p", "以本段生效起點 " + trace.effective_at + " 查核。"),
+        describeDecisions(trace.before, "原截止日 " + trace.from_cutoff),
+        describeDecisions(trace.after, "新截止日 " + trace.cutoff));
+      const download = element("button", "下載這段判定 JSON");
+      download.type = "button";
+      download.onclick = () => saveJson(trace, "price-source-decision.json");
+      panel.append(download);
+    } catch (error) {
+      panel.append(element("p", error.message));
+    }
+  });
+  return panel;
+}
+
+function showRange(item, sku, report, csv) {
   const panel = element("details", undefined, "range");
   panel.append(element("summary", changes[item.change] + " · " + item.effective_from + " 至 " + item.effective_until));
   if (item.duration_us !== undefined) panel.append(element("p", print.format(BigInt(item.duration_us)) + " 微秒"));
   if (item.unit_delta_cents != null) panel.append(element("p", "價格差額 " + print.format(BigInt(item.unit_delta_cents)) + " 分"));
-  panel.append(describe(item.before, "原截止日"), describe(item.after, "新截止日"));
+  panel.append(describe(item.before, "原截止日"), describe(item.after, "新截止日"),
+    sourceTrace(item.effective_from, sku, report, csv));
   return panel;
 }
 
-function render(report) {
+function render(report, csv) {
   const groups = report.sku_reports ?? [{ sku: report.sku, segments: report.segments }];
   $("groups").replaceChildren(...groups.map(group => {
     const block = element("section", undefined, "report-group");
@@ -72,7 +124,7 @@ function render(report) {
     }
     const rows = group.issues ?? group.segments;
     if (!rows.length) block.append(element("p", "這個區間沒有缺價或歧義。"));
-    for (const row of rows) block.append(showRange(row));
+    for (const row of rows) block.append(showRange(row, group.sku, report, csv));
     return block;
   }));
   $("result").hidden = false;
@@ -133,8 +185,9 @@ function calculate() {
       });
       renderHistory(report);
     } else {
-      report = buildReport($("csv").value, skus, dates, mode);
-      render(report);
+      const csv = $("csv").value;
+      report = buildReport(csv, skus, dates, mode);
+      render(report, csv);
     }
     active = report;
   } catch (error) {
@@ -197,11 +250,6 @@ $("mode").addEventListener("change", updateMode);
 $("sample").addEventListener("click", () => loadSample($("mode").value));
 $("download").addEventListener("click", () => {
   if (!active) return;
-  const url = URL.createObjectURL(new Blob([JSON.stringify(active, null, 2) + "\n"], { type: "application/json" }));
-  const link = element("a");
-  link.href = url;
-  link.download = "price-as-of-report.json";
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  saveJson(active, "price-as-of-report.json");
 });
 loadSample(new URLSearchParams(location.search).get("mode") === "history" ? "history" : "coverage");

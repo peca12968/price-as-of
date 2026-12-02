@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildOrderHistory, buildReport, readRevisions } from "./schedule.mjs";
+import { buildOrderHistory, buildReport, explainPricePoint, readRevisions } from "./schedule.mjs";
 
 const fixture = async name => readFile(new URL("../examples/" + name, import.meta.url), "utf8");
 const header = "change_id,revision,sku,action,effective_at,recorded_at,unit_cents";
@@ -120,4 +120,44 @@ test("timeline keeps unsafe integer values exact and respects missing or invalid
   assert.equal(missing.history[0].status,"missing");
   assert.throws(() => buildOrderHistory(csv,"HUGE",{ ...input, quantity:"0" }),/範圍/);
   assert.throws(() => buildOrderHistory(csv,"HUGE",{ ...input, cutoff:"2025-12-31T00:00:00Z" }),/早於/);
+});
+
+test("point explanations agree with all published coverage intervals and isolate later registrations", async () => {
+  const csv = await fixture("revisions.csv");
+  for (const report of JSON.parse(await fixture("price-coverage.json"))) {
+    for (const group of report.sku_reports) {
+      for (const row of group.issues) {
+        const trace = explainPricePoint(csv, group.sku, { ...report, effective_at: row.effective_from });
+        assert.deepEqual(trace.before.state, row.before);
+        assert.deepEqual(trace.after.state, row.after);
+      }
+    }
+  }
+  for (const report of JSON.parse(await fixture("effective-schedule.json"))) {
+    for (const row of report.segments) {
+      const trace = explainPricePoint(csv, report.sku, { ...report, effective_at: row.effective_from });
+      assert.deepEqual(trace.before.state, row.before);
+      assert.deepEqual(trace.after.state, row.after);
+    }
+  }
+  const trace = explainPricePoint(microseconds, "TEST", { ...scope,
+    effective_at: "2026-01-01T08:00:00.000001+08:00", cutoff: "2026-01-01T00:00:00.000003Z" });
+  assert.equal(trace.effective_at, "2026-01-01T00:00:00.000001Z");
+  assert.deepEqual(trace.before.decisions[1], { change_id: "b", decision: "not_recorded", revision: null });
+  assert.deepEqual(trace.after.decisions[1], { change_id: "b", decision: "withdrawn", revision: 2, action: "withdraw",
+    effective_at: null, recorded_at: "2026-01-01T00:00:00.000003Z", unit_cents: null });
+  assert.equal(trace.after.decisions[0].decision, "candidate");
+  assert.equal(trace.after.state.unit_cents, 0);
+
+  const point = { effective_at: "2026-04-13T00:00:00Z", from_cutoff: "2026-04-16T00:00:00Z", cutoff: "2026-04-23T00:00:00Z" };
+  const spring = explainPricePoint(csv, "KIT", point);
+  assert.deepEqual(spring.before.decisions.map(row => row.decision), ["earlier_effective", "future_effective", "candidate"]);
+  assert.deepEqual(spring.after.decisions.map(row => row.decision), ["candidate", "withdrawn", "future_effective"]);
+  assert.equal(spring.after.decisions.find(row => row.change_id === "spring").revision, 2);
+  const clip = explainPricePoint(csv, "KIT", { ...point, from_cutoff: "2026-04-10T00:00:00Z", cutoff: "2026-04-12T00:00:00Z" });
+  assert.ok(clip.before.decisions.every(row => row.change_id !== "flash"));
+  assert.ok(clip.after.decisions.every(row => row.change_id !== "flash"));
+  const noData = explainPricePoint(csv, "UNKNOWN", point);
+  assert.deepEqual(noData.after, { state: { status: "missing", unit_cents: null, sources: [] }, decisions: [] });
+  assert.throws(() => explainPricePoint(csv, "KIT", { ...point, cutoff: point.effective_at }), /原截止日/);
 });

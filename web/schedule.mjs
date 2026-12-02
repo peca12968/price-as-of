@@ -218,6 +218,35 @@ export function buildReport(csv, skus, input, mode = "coverage") {
   })) };
 }
 
+
+export function explainPricePoint(csv, sku, input) {
+  identifier(sku);
+  const point = timestamp(input.effective_at);
+  const before = timestamp(input.from_cutoff), after = timestamp(input.cutoff);
+  if (before > after) throw new Error("原截止日不得晚於新截止日。");
+  const revisions = readRevisions(csv).get(sku) ?? [];
+  const knownChanges = revisions.filter(rows => rows[0].when <= after)
+    .sort(([a], [b]) => compareText(a.change, b.change));
+
+  function snapshot(cutoff) {
+    const state = effectiveEvents(knownChanges, cutoff).findLast(([time]) => time <= point)?.[1] ?? missing;
+    const chosen = new Set(state.sources.map(row => row.change_id));
+    const decisions = knownChanges.map(rows => {
+      const change_id = rows[0].change;
+      const row = rows.findLast(entry => entry.when <= cutoff);
+      if (!row) return { change_id, decision: "not_recorded", revision: null };
+      const decision = row.action === "withdraw" ? "withdrawn" : row.effective > point ? "future_effective" :
+        chosen.has(change_id) ? "candidate" : "earlier_effective";
+      return { change_id, decision, revision: exactNumber(row.rev), action: row.action,
+        effective_at: row.effective === null ? null : utc(row.effective), recorded_at: utc(row.when),
+        unit_cents: row.cents === null ? null : exactNumber(row.cents) };
+    });
+    return { state, decisions };
+  }
+  return { sku, effective_at: utc(point), from_cutoff: utc(before), cutoff: utc(after),
+    before: snapshot(before), after: snapshot(after) };
+}
+
 function pushTime(heap, value) {
   let index = heap.length;
   heap.push(value);

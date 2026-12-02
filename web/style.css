@@ -39,3 +39,7 @@ button { background: #e8efe5; border: 1px solid #7b9380; border-radius: .4rem; p
 #history-fields { border: 1px solid #c6cbbc; border-radius: .4rem; margin: .8rem 0 0; min-width: 0; padding: .65rem; }
 #history-fields input[type=checkbox] { width: auto; margin: 0; }
 #history-fields .check { display: flex; align-items: center; gap: .55rem; }
+
+.source-trace { margin-top: .65rem; padding-top: .55rem; border-top: 1px solid #a9baba; overflow-wrap: anywhere; }
+.source-trace h4 { margin: .75rem 0 .35rem; }
+.source-decisions ul { padding-left: 1.15rem; }
