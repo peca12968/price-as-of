@@ -64,6 +64,8 @@ python audit.py examples/revisions.csv examples/orders.csv --as-of 2026-04-23T00
 
 ## 比較兩次查核的舊單差異
 
+[開啟批次訂單比較（私人 Demo）](https://peca-app-demos.peca12968.chatgpt.site/price-as-of/?mode=orders)。載入價格修訂及訂單 CSV，選兩個資料截止日。整批及各 SKU 會分別列出增額、減額、淨額及無法比較的件數。展開訂單可查下單時刻在兩個截止日採用的候選。兩次都缺少唯一價格而未變動的訂單另列在下載報表的 `excluded_unchanged`。所有計算在瀏覽器內完成，超出安全整數的差額會以十進位字串保存。
+
 ```sh
 python audit.py examples/revisions.csv examples/orders.csv --from-as-of 2026-04-13T00:00:00Z --as-of 2026-04-23T00:00:00Z
 ```

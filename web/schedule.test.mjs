@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildOrderHistory, buildReport, explainPricePoint, readRevisions } from "./schedule.mjs";
+import { buildOrderComparison, buildOrderHistory, buildReport, explainPricePoint, readRevisions } from "./schedule.mjs";
 
 const fixture = async name => readFile(new URL("../examples/" + name, import.meta.url), "utf8");
 const header = "change_id,revision,sku,action,effective_at,recorded_at,unit_cents";
@@ -160,4 +160,55 @@ test("point explanations agree with all published coverage intervals and isolate
   const noData = explainPricePoint(csv, "UNKNOWN", point);
   assert.deepEqual(noData.after, { state: { status: "missing", unit_cents: null, sources: [] }, decisions: [] });
   assert.throws(() => explainPricePoint(csv, "KIT", { ...point, cutoff: point.effective_at }), /原截止日/);
+});
+
+test("browser batch comparison agrees with every published DuckDB cutoff comparison", async () => {
+  const [revisions, orders, examples] = await Promise.all(["revisions.csv", "orders.csv", "cutoff-diff.json"].map(fixture));
+  for (const expected of JSON.parse(examples)) {
+    const { excluded_unchanged, ...actual } = buildOrderComparison(revisions, orders, expected);
+    assert.deepEqual(actual, expected);
+    assert.ok(excluded_unchanged.some(row => row.order_id === "X04" && row.after.status === "missing"));
+    assert.equal(actual.changes.filter(row => row.delta_cents === null).length + excluded_unchanged.length, actual.excluded_orders);
+  }
+});
+
+test("batch reports retain offset and microsecond boundaries while separating increases and decreases", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "price-browser-"));
+  assert.match(relative(tmpdir(), directory), /^price-browser-[^/\\]+$/);
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const revised = [
+    header,
+    "up,1,UP,set,2026-01-01T00:00:00.000001Z,2025-12-31T00:00:00Z,10",
+    "up,2,UP,set,2026-01-01T00:00:00.000001Z,2026-01-01T00:00:00.000002Z,11",
+    "down,1,DOWN,set,2026-01-01T00:00:00.000001Z,2025-12-31T00:00:00Z,20",
+    "down,2,DOWN,set,2026-01-01T00:00:00.000001Z,2026-01-01T00:00:00.000002Z,19",
+  ].join("\n");
+  const orderHeader = "order_id,sku,placed_at,quantity";
+  const rows = [
+    orderHeader,
+    '"sale,up",UP,2026-01-01T08:00:00.000001+08:00,7',
+    "sale-down,DOWN,2026-01-01T00:00:00.000001Z,7",
+    "unpriced,UNKNOWN,2026-01-01T00:00:00Z,1",
+    "just-after,UP,2026-01-01T00:00:00.000002Z,1",
+  ].join("\r\n");
+  const input = { from_cutoff: "2026-01-01T00:00:00.000001Z", cutoff: "2026-01-01T00:00:00.000002Z" };
+  const revisionFile = join(directory, "revisions.csv"), orderFile = join(directory, "orders.csv");
+  await Promise.all([writeFile(revisionFile, revised), writeFile(orderFile, rows)]);
+  const tool = fileURLToPath(new URL("../audit.py", import.meta.url));
+  const child = spawnSync("python", ["-B", tool, revisionFile, orderFile, "--from-as-of", input.from_cutoff,
+    "--as-of", input.cutoff], { encoding: "utf8", timeout: 20000 });
+  assert.equal(child.status, 0, child.error ?? child.stderr);
+  const { excluded_unchanged, ...actual } = buildOrderComparison(revised, "\uFEFF" + rows, input);
+  assert.deepEqual(actual, JSON.parse(child.stdout));
+  assert.equal(excluded_unchanged[0].order_id, "unpriced");
+  assert.deepEqual([actual.cohort_orders, actual.orders_after_from_cutoff, actual.increase_cents,
+    actual.decrease_cents, actual.net_delta_cents], [3, 1, 7, 7, 0]);
+
+  const huge = "9007199254740993";
+  const large = buildOrderComparison(revised, rows.replaceAll(",7", "," + huge), input);
+  assert.deepEqual([large.increase_cents, large.decrease_cents, large.net_delta_cents], [huge, huge, 0]);
+  assert.equal(large.changes.find(row => row.order_id === "sale,up").delta_cents, huge);
+  assert.equal(buildOrderComparison(revised, orderHeader, input).net_delta_cents, null);
+  assert.throws(() => buildOrderComparison(revised, rows + "\nsale-down,UP,2026-01-01T00:00:00Z,1", input), /訂單編號重複/);
+  assert.throws(() => buildOrderComparison(revised, rows, { ...input, cutoff: input.from_cutoff }), /新截止日不得早於/);
 });

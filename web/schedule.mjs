@@ -1,5 +1,7 @@
 const stampPattern = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|([+-])([01]\d|2[0-3]):([0-5]\d))$/;
-const expectedHeader = "change_id,revision,sku,action,effective_at,recorded_at,unit_cents".split(",");
+const revisionHeader = "change_id,revision,sku,action,effective_at,recorded_at,unit_cents".split(",");
+const orderHeader = "order_id,sku,placed_at,quantity".split(",");
+const orderChanges = ["unchanged", "status_changed", "unit_price_changed", "source_changed"];
 const maxInteger = 2n ** 63n - 1n;
 const maxSafe = BigInt(Number.MAX_SAFE_INTEGER);
 const missing = { status: "missing", unit_cents: null, sources: [] };
@@ -83,18 +85,23 @@ function* csvRows(text) {
   }
 }
 
-export function readRevisions(csv) {
+function csvWithHeader(csv, columns) {
   const rows = csvRows(csv);
   const head = rows.next().value;
-  if (!head || head.length !== expectedHeader.length || !head.every((value, i) => value === expectedHeader[i])) {
-    throw new Error("CSV 表頭須為 " + expectedHeader.join(",") + "。");
+  if (!head || head.length !== columns.length || !head.every((value, i) => value === columns[i])) {
+    throw new Error("CSV 表頭須為 " + columns.join(",") + "。");
   }
+  return rows;
+}
+
+export function readRevisions(csv) {
+  const rows = csvWithHeader(csv, revisionHeader);
   const history = new Map();
   let record = 1;
   for (const fields of rows) {
     record++;
     try {
-      if (fields.length !== expectedHeader.length) throw new Error("需要 7 個欄位。");
+      if (fields.length !== revisionHeader.length) throw new Error("需要 7 個欄位。");
       const [id, version, product, action, effective, recorded, cents] = fields;
       const change = identifier(id), rev = integer(version, 1n), sku = identifier(product), at = timestamp(recorded);
       const row = { change, rev, sku, action, when: at, effective: null, cents: null };
@@ -218,6 +225,79 @@ export function buildReport(csv, skus, input, mode = "coverage") {
   })) };
 }
 
+
+function readOrders(csv) {
+  const orders = new Map();
+  let record = 1;
+  for (const fields of csvWithHeader(csv, orderHeader)) {
+    record++;
+    try {
+      if (fields.length !== orderHeader.length) throw new Error("需要 4 個欄位。");
+      const [id, sku, placed, quantity] = fields;
+      const key = identifier(id);
+      if (orders.has(key)) throw new Error("訂單編號重複 · " + key);
+      orders.set(key, { order_id: key, sku: identifier(sku), placed: timestamp(placed), quantity: integer(quantity, 1n) });
+    } catch (error) {
+      throw new Error("訂單 CSV 第 " + record + " 筆 · " + error.message);
+    }
+  }
+  return [...orders.values()].sort((a, b) => compareText(a.order_id, b.order_id));
+}
+
+function priceAt(events, placed) {
+  let start = 0, end = events.length;
+  while (start < end) {
+    const middle = start + Math.floor((end - start) / 2);
+    if (events[middle][0] <= placed) start = middle + 1;
+    else end = middle;
+  }
+  return events[start - 1]?.[1] ?? missing;
+}
+
+function orderTotals(items) {
+  const counts = Object.fromEntries(orderChanges.map(change => [change, 0]));
+  let comparable = 0, increase = 0n, decrease = 0n;
+  for (const item of items) {
+    counts[item.change]++;
+    if (item.delta_cents === null) continue;
+    comparable++;
+    const delta = BigInt(item.delta_cents);
+    if (delta > 0n) increase += delta;
+    else decrease -= delta;
+  }
+  return { cohort_orders: items.length, comparable_orders: comparable, excluded_orders: items.length - comparable,
+    counts, net_delta_cents: comparable ? exactNumber(increase - decrease) : null,
+    increase_cents: comparable ? exactNumber(increase) : null, decrease_cents: comparable ? exactNumber(decrease) : null };
+}
+
+export function buildOrderComparison(revisionCsv, orderCsv, input) {
+  const earlier = timestamp(input.from_cutoff), later = timestamp(input.cutoff);
+  if (earlier > later) throw new Error("原截止日不得晚於新截止日。");
+  const orders = readOrders(orderCsv);
+  if (orders.some(order => order.placed > later)) throw new Error("新截止日不得早於 CSV 中的下單時間。");
+  const revisions = readRevisions(revisionCsv);
+  const paths = new Map(), bySku = new Map(), cohort = [];
+
+  for (const { order_id, sku, placed, quantity } of orders) {
+    if (placed > earlier) continue;
+    if (!paths.has(sku)) {
+      const history = revisions.get(sku) ?? [];
+      paths.set(sku, [effectiveEvents(history, earlier), effectiveEvents(history, later)]);
+      bySku.set(sku, []);
+    }
+    const [before, after] = paths.get(sku).map(events => priceAt(events, placed));
+    const delta = before.unit_cents === null || after.unit_cents === null
+      ? null : (BigInt(after.unit_cents) - BigInt(before.unit_cents)) * quantity;
+    const item = { order_id, sku, placed_at: utc(placed), quantity: exactNumber(quantity), before, after,
+      change: kind(before, after), delta_cents: delta === null ? null : exactNumber(delta) };
+    cohort.push(item);
+    bySku.get(sku).push(item);
+  }
+  return { from_cutoff: utc(earlier), cutoff: utc(later), orders_after_from_cutoff: orders.length - cohort.length,
+    ...orderTotals(cohort), by_sku: [...bySku.keys()].sort(compareText).map(sku => ({ sku, ...orderTotals(bySku.get(sku)) })),
+    changes: cohort.filter(item => item.change !== "unchanged"),
+    excluded_unchanged: cohort.filter(item => item.change === "unchanged" && item.delta_cents === null) };
+}
 
 export function explainPricePoint(csv, sku, input) {
   identifier(sku);

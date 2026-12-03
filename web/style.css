@@ -36,7 +36,7 @@ button { background: #e8efe5; border: 1px solid #7b9380; border-radius: .4rem; p
 #download { margin-top: .9rem; }
 @media (max-width: 51rem) { .workspace { grid-template-columns: 1fr; } }
 @media (max-width: 28rem) { .fields, .totals { grid-template-columns: 1fr; } }
-#history-fields { border: 1px solid #c6cbbc; border-radius: .4rem; margin: .8rem 0 0; min-width: 0; padding: .65rem; }
+#history-fields, #order-csv-fields { border: 1px solid #c6cbbc; border-radius: .4rem; margin: .8rem 0 0; min-width: 0; padding: .65rem; }
 #history-fields input[type=checkbox] { width: auto; margin: 0; }
 #history-fields .check { display: flex; align-items: center; gap: .55rem; }
 
